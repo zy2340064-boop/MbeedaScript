@@ -1,0 +1,211 @@
+--// SERVICES
+local player = game.Players.LocalPlayer
+local UIS = game:GetService("UserInputService")
+
+local playerGui = player:WaitForChild("PlayerGui")
+
+--// GUI
+local gui = Instance.new("ScreenGui")
+gui.Parent = playerGui
+gui.ResetOnSpawn = false
+
+--// CHARACTER
+local function getHRP()
+	local char = player.Character or player.CharacterAdded:Wait()
+	return char:WaitForChild("HumanoidRootPart")
+end
+
+--// DATA
+local checkpoints = {}
+local autoTeleport = false
+local delayTime = 0 -- DEFAULT TANPA JEDA
+
+--// DRAG
+local function makeDraggable(obj)
+	local dragging = false
+	local dragStart, startPos
+
+	obj.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 
+		or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = obj.Position
+		end
+	end)
+
+	UIS.InputChanged:Connect(function(input)
+		if dragging then
+			local delta = input.Position - dragStart
+			obj.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	obj.InputEnded:Connect(function()
+		dragging = false
+	end)
+end
+
+--// MAIN FRAME (UI KEREN)
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0, 270, 0, 320)
+frame.Position = UDim2.new(0.05, 0, 0.3, 0)
+frame.BackgroundColor3 = Color3.fromRGB(20,20,30)
+
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0,12)
+makeDraggable(frame)
+
+--// SHADOW
+local stroke = Instance.new("UIStroke", frame)
+stroke.Color = Color3.fromRGB(0,170,255)
+stroke.Thickness = 2
+
+--// CLOSE
+local closeBtn = Instance.new("TextButton", frame)
+closeBtn.Text = "X"
+closeBtn.Size = UDim2.new(0, 30, 0, 30)
+closeBtn.Position = UDim2.new(1, -35, 0, 5)
+closeBtn.BackgroundColor3 = Color3.fromRGB(200,50,50)
+Instance.new("UICorner", closeBtn)
+
+--// FLOAT BUTTON (GAMBAR)
+local floatBtn = Instance.new("ImageButton", gui)
+floatBtn.Size = UDim2.new(0, 60, 0, 60)
+floatBtn.Position = UDim2.new(0.1, 0, 0.5, 0)
+floatBtn.Image = "rbxassetid://85423474216848"
+floatBtn.BackgroundTransparency = 1
+floatBtn.Visible = false
+Instance.new("UICorner", floatBtn).CornerRadius = UDim.new(1,0)
+makeDraggable(floatBtn)
+
+--// OPEN CLOSE
+floatBtn.MouseButton1Click:Connect(function()
+	frame.Visible = true
+	floatBtn.Visible = false
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+	frame.Visible = false
+	floatBtn.Visible = true
+end)
+
+--// TITLE
+local title = Instance.new("TextLabel", frame)
+title.Text = "⚡ Teleport Pro"
+title.Size = UDim2.new(1,0,0,35)
+title.BackgroundTransparency = 1
+title.TextColor3 = Color3.fromRGB(0,170,255)
+title.TextScaled = true
+
+--// DELAY BOX
+local speedBox = Instance.new("TextBox", frame)
+speedBox.Text = "0"
+speedBox.PlaceholderText = "Delay (0 = cepat)"
+speedBox.Size = UDim2.new(1,-10,0,30)
+speedBox.Position = UDim2.new(0,5,0,40)
+speedBox.BackgroundColor3 = Color3.fromRGB(35,35,50)
+speedBox.TextColor3 = Color3.new(1,1,1)
+Instance.new("UICorner", speedBox)
+
+speedBox.FocusLost:Connect(function()
+	local text = string.gsub(speedBox.Text, ",", ".")
+	delayTime = tonumber(text) or 0
+end)
+
+--// ADD BUTTON
+local addBtn = Instance.new("TextButton", frame)
+addBtn.Text = "Tambah Checkpoint"
+addBtn.Size = UDim2.new(1,-10,0,30)
+addBtn.Position = UDim2.new(0,5,0,75)
+addBtn.BackgroundColor3 = Color3.fromRGB(0,120,255)
+Instance.new("UICorner", addBtn)
+
+--// AUTO BUTTON
+local autoBtn = Instance.new("TextButton", frame)
+autoBtn.Text = "Auto: OFF"
+autoBtn.Size = UDim2.new(1,-10,0,30)
+autoBtn.Position = UDim2.new(0,5,0,110)
+autoBtn.BackgroundColor3 = Color3.fromRGB(0,200,100)
+Instance.new("UICorner", autoBtn)
+
+--// SCROLL
+local listFrame = Instance.new("ScrollingFrame", frame)
+listFrame.Size = UDim2.new(1,-10,1,-150)
+listFrame.Position = UDim2.new(0,5,0,145)
+listFrame.CanvasSize = UDim2.new(0,0,0,0)
+listFrame.ScrollBarThickness = 4
+listFrame.BackgroundTransparency = 1
+
+local layout = Instance.new("UIListLayout", listFrame)
+layout.Padding = UDim.new(0,6)
+
+layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	listFrame.CanvasSize = UDim2.new(0,0,0,layout.AbsoluteContentSize.Y + 10)
+end)
+
+--// ITEM
+local function createItem(pos, index)
+	local item = Instance.new("Frame", listFrame)
+	item.Size = UDim2.new(1,0,0,35)
+	item.BackgroundColor3 = Color3.fromRGB(45,45,65)
+	Instance.new("UICorner", item)
+
+	local name = Instance.new("TextLabel", item)
+	name.Text = "Checkpoint "..index
+	name.Size = UDim2.new(0.5,0,1,0)
+	name.BackgroundTransparency = 1
+	name.TextColor3 = Color3.new(1,1,1)
+
+	local tp = Instance.new("TextButton", item)
+	tp.Text = "TP"
+	tp.Size = UDim2.new(0,40,1,0)
+	tp.Position = UDim2.new(0.5,0,0,0)
+
+	tp.MouseButton1Click:Connect(function()
+		getHRP().CFrame = pos
+	end)
+
+	local del = Instance.new("TextButton", item)
+	del.Text = "X"
+	del.Size = UDim2.new(0,40,1,0)
+	del.Position = UDim2.new(1,-40,0,0)
+
+	del.MouseButton1Click:Connect(function()
+		table.remove(checkpoints, index)
+		item:Destroy()
+	end)
+end
+
+--// ADD
+addBtn.MouseButton1Click:Connect(function()
+	local pos = getHRP().CFrame
+	table.insert(checkpoints, pos)
+	createItem(pos, #checkpoints)
+end)
+
+--// AUTO (FIX NO DELAY)
+autoBtn.MouseButton1Click:Connect(function()
+	autoTeleport = not autoTeleport
+	autoBtn.Text = autoTeleport and "Auto: ON" or "Auto: OFF"
+
+	if autoTeleport then
+		task.spawn(function()
+			while autoTeleport do
+				for _, pos in ipairs(checkpoints) do
+					if not autoTeleport then break end
+					getHRP().CFrame = pos
+					if delayTime > 0 then
+						task.wait(delayTime)
+					else
+						task.wait() -- super cepat (frame-based)
+					end
+				end
+			end
+		end)
+	end
+end)
